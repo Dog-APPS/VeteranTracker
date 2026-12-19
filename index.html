@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>VW Points Tracker</title>
+<meta name="claude:search" content="A Veteran Warrant points tracker for UK Royal Kennel Club dog shows. Log placings in AV Veteran and Veteran Stakes classes at general and group open shows for each dog aged 7 or over and see progress towards the 25 points needed. Looks like a rosette progress ring on a clean card layout, a companion to the Junior Warrant tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f5f8;--card:#fff;--ink:#14213d;--mute:#5d6882;--line:#dbe0ea;--acc:#c8102e;--blue:#1b3f8f;--ok:#17703f;--warn:#a85a00;--empty:#e3e7ef}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1524;--card:#192138;--ink:#eef1f8;--mute:#9ba6c2;--line:#2c3757;--acc:#ff5c74;--blue:#7ea2ff;--ok:#5fd48f;--warn:#ffb15c;--empty:#2a3454}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1524;--card:#192138;--ink:#eef1f8;--mute:#9ba6c2;--line:#2c3757;--acc:#ff5c74;--blue:#7ea2ff;--ok:#5fd48f;--warn:#ffb15c;--empty:#2a3454}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px 16px 48px}
+h1,h2{font-family:"Iowan Old Style",Georgia,serif;margin:0}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mute{color:var(--mute);font-size:.9rem}
+select,input,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+select,input{width:100%}
+label{display:block;font-size:.9rem;color:var(--mute);margin:10px 0 4px}
+button{cursor:pointer;background:var(--blue);color:#fff;border-color:transparent;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line);font-weight:500}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.ring{display:block;margin:4px auto}
+.reqs{display:grid;gap:6px;margin-top:8px}
+.req{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
+.req.done{border-color:var(--ok)}.req b{font-variant-numeric:tabular-nums}
+.win{display:flex;gap:10px;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.win:first-of-type{border-top:0}
+.pts{font-family:Georgia,serif;font-size:1.3rem;min-width:2ch;text-align:right}
+.pts.z{color:var(--mute)}
+.note{font-size:.85rem;color:var(--warn)}
+.x{min-height:32px;padding:2px 8px;background:transparent;color:var(--mute);border:0;font-weight:400}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:.8rem;border:1px solid var(--line);color:var(--mute)}
+.scale{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
+.scale div{border:1px solid var(--line);border-radius:10px;padding:6px 2px;font-size:.8rem;color:var(--mute)}
+.scale b{display:block;font-family:Georgia,serif;font-size:1.2rem;color:var(--ink)}
+</style></head>
+<body><main>
+<div class="row" style="justify-content:space-between"><h1>VW points tracker</h1><span class="badge">Saved on this device</span></div>
+<div id="app"></div>
+</main>
+<script>
+const KEY="vw-tracker-v1";
+let S={dogs:[],wins:[],cur:null};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=id=>document.getElementById(id);
+const STYPES={gen:"General open show",grp:"Group open show"};
+const CLASSES={av:"AV Veteran class (e.g. AV Veteran, AV Gundog Veteran)",stakes:"Veteran Stakes class"};
+const PTS={1:4,2:3,3:2,4:1};
+const ORD={1:"1st",2:"2nd",3:"3rd",4:"4th"};
+const addM=(d,m)=>{const x=new Date(d+"T00:00:00");x.setMonth(x.getMonth()+m);return x};
+const fmt=d=>(d instanceof Date?d:new Date(d+"T00:00:00")).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+
+function calc(dog){
+  const lo=addM(dog.dob,84);
+  const wins=S.wins.filter(w=>w.dogId===dog.id).sort((a,b)=>a.date.localeCompare(b.date)).map(w=>({...w,pts:0,note:"",ok:true}));
+  wins.forEach(w=>{
+    if(new Date(w.date+"T00:00:00")<lo){w.ok=false;w.note="Dog was under 7 on the day of the show"}
+  });
+  const groups={};
+  wins.forEach(w=>{const k=w.date+"|"+w.show.trim().toLowerCase();(groups[k]=groups[k]||[]).push(w)});
+  Object.values(groups).forEach(g=>{
+    const v=g.filter(w=>w.ok).sort((a,b)=>PTS[b.place]-PTS[a.place]);
+    if(v.length){v[0].pts=PTS[v[0].place];v.slice(1).forEach(w=>w.note="Only one claim per show: your best placing already counted")}
+  });
+  return{wins,lo,total:wins.reduce((a,w)=>a+w.pts,0)};
+}
+
+function ring(total){
+  const n=25,R=78,c=100;let s='<svg class="ring" viewBox="0 0 200 200" width="210" height="210" role="img" aria-label="'+total+' of 25 points">';
+  for(let i=0;i<n;i++){
+    const a=(i/n)*2*Math.PI-Math.PI/2,x=c+R*Math.cos(a),y=c+R*Math.sin(a);
+    s+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="'+(i<total?"var(--acc)":"var(--empty)")+'"/>';
+  }
+  s+='<circle cx="100" cy="100" r="50" fill="var(--card)" stroke="var(--blue)" stroke-width="3"/>';
+  s+='<text x="100" y="108" text-anchor="middle" font-family="Georgia,serif" font-size="40" fill="var(--ink)">'+Math.min(total,99)+'</text>';
+  s+='<text x="100" y="128" text-anchor="middle" font-size="12" fill="var(--mute)">of 25 points</text></svg>';
+  return s;
+}
+
+function render(){
+  const app=$("app");
+  if(!S.dogs.length){
+    app.innerHTML='<div class="card"><h2>Add your dog</h2><p class="mute">The Veteran Warrant needs 25 points, and a dog can only score from its 7th birthday, so the date of birth sets the start date. There is no upper age limit and no time limit.</p>'+dogForm()+'</div>';
+    bindDog();return;
+  }
+  if(!S.dogs.find(d=>d.id===S.cur))S.cur=S.dogs[0].id;
+  const dog=S.dogs.find(d=>d.id===S.cur),r=calc(dog),now=new Date();
+  const status=now<r.lo?"Can start scoring from "+fmt(r.lo):"Old enough to score";
+  const qual=r.total>=25;
+  let h='<div class="card"><div class="row"><select id="dogSel" aria-label="Dog" style="flex:1">'+S.dogs.map(d=>'<option value="'+d.id+'"'+(d.id===S.cur?" selected":"")+'>'+esc(d.name)+'</option>').join("")+'</select><button class="ghost" id="newDog">Add dog</button></div>';
+  h+='<p class="mute" style="margin:10px 0 0">Born '+fmt(dog.dob)+'. Points count from '+fmt(r.lo)+' (7th birthday). <b>'+status+'.</b></p>'+ring(r.total);
+  h+='<div class="reqs">'+req("Total points",r.total,25)+'</div>';
+  h+='<div class="scale" aria-label="Points scale"><div><b>4</b>1st</div><div><b>3</b>2nd</div><div><b>2</b>3rd</div><div><b>1</b>4th</div></div>';
+  if(qual)h+='<p style="margin:12px 0 0"><b style="color:var(--ok)">Qualified.</b> The registered owner can now apply for the Veteran Warrant. The title VW goes after the dog’s name.</p>';
+  h+='</div>';
+  h+='<div class="card"><h2>Add a placing</h2><form id="winForm" onsubmit="return false">'+
+   '<label for="wDate">Show date</label><input type="date" id="wDate" value="'+iso(now)+'">'+
+   '<label for="wShow">Show name</label><input id="wShow" placeholder="e.g. Leeds &amp; District Open Show" autocomplete="off">'+
+   '<label for="wType">Show type</label><select id="wType">'+Object.entries(STYPES).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select>'+
+   '<label for="wClass">Class</label><select id="wClass">'+Object.entries(CLASSES).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select>'+
+   '<label for="wPlace">Placing</label><select id="wPlace">'+Object.entries(ORD).map(([k,v])=>'<option value="'+k+'">'+v+' – '+PTS[k]+' point'+(PTS[k]>1?"s":"")+'</option>').join("")+'</select>'+
+   '<p class="mute" style="margin:10px 0 0">Only general and group open shows count. Points from championship shows, sub-group shows, breed veteran classes and AVNSC veteran classes can’t be claimed.</p>'+
+   '<div style="margin-top:14px"><button id="addWin" style="width:100%">Save placing</button></div><p class="mute" id="wMsg" role="status"></p></form></div>';
+  h+='<div class="card"><h2>Placings</h2>';
+  if(!r.wins.length)h+='<p class="mute">No placings yet. Add your dog’s first one above.</p>';
+  r.wins.slice().reverse().forEach(w=>{
+    h+='<div class="win"><div><b>'+esc(w.show)+'</b><div class="mute">'+fmt(w.date)+' · '+STYPES[w.stype]+' · '+CLASSES[w.cls]+' · '+ORD[w.place]+'</div>'+(w.note?'<div class="note">'+esc(w.note)+'</div>':'')+'</div><div class="row" style="flex-wrap:nowrap"><span class="pts'+(w.pts?"":" z")+'">'+w.pts+'</span><button class="x" data-del="'+w.id+'" aria-label="Delete this placing">Delete</button></div></div>';
+  });
+  h+='</div>';
+  if(r.wins.length)h+='<div class="card"><h2>For your application</h2><p class="mute">The Royal Kennel Club asks for the full show name and date, class and placing, entered in date order. Keep marked-up catalogues in case of a spot check.</p><textarea id="exp" readonly>'+esc(r.wins.filter(w=>w.pts).map(w=>fmt(w.date)+" – "+w.show+" – "+CLASSES[w.cls]+" – "+ORD[w.place]+" – "+w.pts+" pt"+(w.pts>1?"s":"")).join("\n"))+'</textarea><div style="margin-top:8px"><button class="ghost" id="cp">Copy list</button> <span class="mute" id="cpm"></span></div></div>';
+  h+='<p class="mute" style="margin-top:18px">Based on the Royal Kennel Club’s Veteran Warrant rules as published on its website in December 2026. A dog must be 7 or over on the first day of the show, and only one claim can be made per show. Check the current rules before you apply.</p>';
+  app.innerHTML=h;
+  $("dogSel").onchange=e=>{S.cur=e.target.value;save();render()};
+  $("newDog").onclick=()=>{app.innerHTML='<div class="card"><h2>Add a dog</h2>'+dogForm()+'<button class="ghost" id="back" style="margin-top:8px;width:100%">Cancel</button></div>';bindDog();$("back").onclick=render};
+  $("addWin").onclick=()=>{
+    const date=$("wDate").value,show=$("wShow").value.trim();
+    if(!date||!show){$("wMsg").textContent="Add the date and show name.";return}
+    S.wins.push({id:"w"+Date.now(),dogId:dog.id,date,show,stype:$("wType").value,cls:$("wClass").value,place:parseInt($("wPlace").value,10)});
+    save();render();
+  };
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(b.dataset.armed){S.wins=S.wins.filter(w=>w.id!==b.dataset.del);save();render()}else{b.dataset.armed=1;b.textContent="Confirm delete";b.style.color="var(--acc)"}});
+  const cp=$("cp");if(cp)cp.onclick=()=>{const t=$("exp");t.select();try{navigator.clipboard.writeText(t.value).then(()=>$("cpm").textContent="Copied.",()=>$("cpm").textContent="Text selected. Copy it manually.")}catch(e){$("cpm").textContent="Text selected. Copy it manually."}};
+}
+function req(label,v,need){const d=v>=need;return'<div class="req'+(d?" done":"")+'"><span>'+label+'</span><b>'+Math.min(v,99)+' / '+need+(d?" ✓":"")+'</b></div>'}
+function dogForm(){return'<label for="dName">Name</label><input id="dName" autocomplete="off"><label for="dDob">Date of birth</label><input type="date" id="dDob"><div style="margin-top:14px"><button id="saveDog" style="width:100%">Save dog</button></div><p class="mute" id="dMsg" role="status"></p>'}
+function bindDog(){$("saveDog").onclick=()=>{const name=$("dName").value.trim(),dob=$("dDob").value;if(!name||!dob){$("dMsg").textContent="Add a name and date of birth.";return}const id="d"+Date.now();S.dogs.push({id,name,dob});S.cur=id;save();render()}}
+render();
+</script></body></html>
